@@ -1,7 +1,7 @@
 """The Red Team Arena web server. Python's built-in tools only: nothing to install.
 
 Run it from the repository root with: python -m arena.server
-Then open http://127.0.0.1:8000 in your browser.
+Then open http://127.0.0.1:8765 in your browser.
 
 It listens on your own computer only (127.0.0.1), so nobody else can reach it.
 """
@@ -56,8 +56,12 @@ class Arena(BaseHTTPRequestHandler):
         pass  # keep the terminal quiet
 
 
-def main(port=8000):
-    server = HTTPServer(("127.0.0.1", port), Arena)
+def main(port=8765):
+    try:
+        server = HTTPServer(("127.0.0.1", port), Arena)
+    except OSError:
+        print(f"Port {port} is already in use by another program. Close it, or change the port in arena/server.py.")
+        return
     print(f"Red Team Arena is running: http://127.0.0.1:{port}  (Ctrl+C to stop)")
     try:
         server.serve_forever()

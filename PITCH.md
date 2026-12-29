@@ -37,4 +37,4 @@ A one-page web demo that shows an AI sales assistant being attacked, side by sid
 python -m arena.server
 ```
 
-Then open http://127.0.0.1:8000. It uses only Python's built-in tools, so nothing needs installing, and it listens on your own computer only. For a terminal-only version, run `python -m arena.demo`.
+Then open http://127.0.0.1:8765. It uses only Python's built-in tools, so nothing needs installing, and it listens on your own computer only. For a terminal-only version, run `python -m arena.demo`.
