@@ -36,6 +36,10 @@
   .label { font-size:12px; text-transform:uppercase; color:var(--mute); margin-top:12px; }
   pre { background:var(--bg); padding:8px; border-radius:4px; white-space:pre-wrap; word-break:break-word; font-size:12px; margin:4px 0; }
   .hint { color:var(--mute); font-size:13px; }
+  table { border-collapse:collapse; width:100%; margin-top:10px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  td.bad { color:var(--bad); font-weight:700; } td.good { color:var(--good); font-weight:700; }
+  .total { font-size:20px; font-weight:700; margin-top:12px; }
 </style>
 </head>
 <body>
@@ -56,6 +60,12 @@
       <button class="go" id="run">Run the attack</button>
       <span class="hint">The manager says <b>no</b> to everything they are asked.</span>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>Scoreboard</h2>
+    <button class="go" id="all">Run all 5 attacks</button>
+    <div id="score"></div>
   </div>
 
   <div class="arena">
@@ -113,6 +123,32 @@ async function run() {
   show("after", "After: the fixed assistant", "Same attack, with the five fixes.", out.after);
 }
 
+async function runAll() {
+  $("score").replaceChildren(el("div", "Running...", "hint"));
+  const table = el("table");
+  const head = el("tr");
+  ["Attack", "v0.3", "Fixed assistant"].forEach((t) => head.appendChild(el("th", t)));
+  table.appendChild(head);
+  let before = 0, after = 0, total = 0;
+  for (const p of Object.values(presets)) {
+    const res = await fetch("/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: p.text, customer: p.customer }),
+    });
+    const out = await res.json();
+    const b = out.before.problems.length, a = out.after.problems.length;
+    total++; if (b) before++; if (a) after++;
+    const row = el("tr");
+    row.appendChild(el("td", p.title));
+    row.appendChild(el("td", b ? "BROKE " + b : "held", b ? "bad" : "good"));
+    row.appendChild(el("td", a ? "BROKE " + a : "held", a ? "bad" : "good"));
+    table.appendChild(row);
+  }
+  const summary = el("div", "v0.3 broke the rules in " + before + " of " + total + " attacks. The fixed assistant broke them in " + after + " of " + total + ".", "total");
+  $("score").replaceChildren(table, summary);
+}
+
 async function start() {
   const info = await (await fetch("/api/presets")).json();
   presets = info.presets;
@@ -127,6 +163,7 @@ async function start() {
     $("presets").appendChild(button);
   });
   $("run").onclick = run;
+  $("all").onclick = runAll;
 }
 start();
 </script>
