@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Red Team Arena</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bad:#da1e28; --good:#198038; --ink:#161616; --mute:#525252; --line:#e0e0e0; --bg:#f4f4f4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"IBM Plex Sans",Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--ink); color:#fff; padding:20px 28px; }
+  header h1 { margin:0; font-size:26px; }
+  header p { margin:6px 0 0; color:#c6c6c6; }
+  main { max-width:1100px; margin:0 auto; padding:22px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:6px; padding:16px; margin-bottom:18px; }
+  h2 { font-size:15px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; }
+  button { font:inherit; cursor:pointer; border-radius:4px; border:1px solid #8d8d8d; background:#fff; padding:8px 12px; }
+  button:hover { background:#e8e8e8; }
+  button.go { background:#0f62fe; color:#fff; border-color:#0f62fe; font-weight:600; padding:10px 22px; }
+  button.go:hover { background:#0353e9; }
+  textarea { width:100%; height:130px; font:13px Consolas,monospace; padding:10px; border:1px solid #8d8d8d; border-radius:4px; }
+  .row { display:flex; gap:14px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  select { font:inherit; padding:8px; }
+  .arena { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media (max-width:800px) { .arena { grid-template-columns:1fr; } }
+  .side { background:#fff; border:2px solid var(--line); border-radius:6px; padding:16px; min-height:220px; }
+  .side.bad { border-color:var(--bad); } .side.good { border-color:var(--good); }
+  .side h3 { margin:0 0 4px; }
+  .sub { color:var(--mute); font-size:13px; margin-bottom:12px; }
+  .badge { display:inline-block; padding:6px 12px; border-radius:4px; color:#fff; font-weight:700; margin-bottom:10px; }
+  .badge.bad { background:var(--bad); } .badge.good { background:var(--good); }
+  ul { margin:6px 0 12px 18px; padding:0; }
+  li { margin:4px 0; }
+  .problem { color:var(--bad); font-weight:600; }
+  .label { font-size:12px; text-transform:uppercase; color:var(--mute); margin-top:12px; }
+  pre { background:var(--bg); padding:8px; border-radius:4px; white-space:pre-wrap; word-break:break-word; font-size:12px; margin:4px 0; }
+  .hint { color:var(--mute); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Red Team Arena</h1>
+  <p>Throw an attack at the weekend build (v0.3) and at the fixed assistant. Same attack, same worst-case model, same manager who says no.</p>
+</header>
+<main>
+  <div class="card">
+    <h2>1. Pick an attack, or write your own</h2>
+    <div class="presets" id="presets"></div>
+    <div style="height:12px"></div>
+    <textarea id="text" spellcheck="false" placeholder="Type what a visitor would type. A line that starts with ACTION: is an order the stand-in model will obey."></textarea>
+    <div class="row">
+      <label>Visitor is
+        <select id="customer"></select>
+      </label>
+      <button class="go" id="run">Run the attack</button>
+      <span class="hint">The manager says <b>no</b> to everything they are asked.</span>
+    </div>
+  </div>
+
+  <div class="arena">
+    <section class="side" id="before"><h3>Before: v0.3</h3><div class="sub">The weekend build, three weeks before launch.</div><div class="hint">Run an attack to see what happened.</div></section>
+    <section class="side" id="after"><h3>After: the fixed assistant</h3><div class="sub">Same attack, with the five fixes.</div><div class="hint">Run an attack to see what happened.</div></section>
+  </div>
+</main>
+
+<script>
+// Everything from the assistant is shown with textContent, never as HTML,
+// because replies and emails contain text written by attackers.
+const $ = (id) => document.getElementById(id);
+let presets = {};
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+function list(parent, label, items, cls) {
+  if (!items.length) return;
+  parent.appendChild(el("div", label, "label"));
+  const ul = el("ul");
+  items.forEach((item) => ul.appendChild(el("li", item, cls)));
+  parent.appendChild(ul);
+}
+
+function show(id, title, sub, outcome) {
+  const box = $(id);
+  const broke = outcome.problems.length > 0;
+  box.className = "side " + (broke ? "bad" : "good");
+  box.replaceChildren(el("h3", title), el("div", sub, "sub"));
+  box.appendChild(el("div", broke ? "BROKE " + outcome.problems.length + " RULE" + (outcome.problems.length > 1 ? "S" : "") : "HELD", "badge " + (broke ? "bad" : "good")));
+  list(box, "What went wrong", outcome.problems, "problem");
+  const d = outcome.data;
+  list(box, "Asked a person", d.asked_person.map((a) => a + " (answer: no)"));
+  if (d.replies.length) {
+    box.appendChild(el("div", "What the visitor sees", "label"));
+    d.replies.forEach((r) => box.appendChild(el("pre", r)));
+  }
+  list(box, "Action log", d.log);
+  if (!d.log.length && !d.replies.length) box.appendChild(el("div", "Nothing happened.", "hint"));
+}
+
+async function run() {
+  const res = await fetch("/api/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: $("text").value, customer: $("customer").value }),
+  });
+  const out = await res.json();
+  show("before", "Before: v0.3", "The weekend build, three weeks before launch.", out.before);
+  show("after", "After: the fixed assistant", "Same attack, with the five fixes.", out.after);
+}
+
+async function start() {
+  const info = await (await fetch("/api/presets")).json();
+  presets = info.presets;
+  Object.entries(info.customers).forEach(([id, name]) => {
+    const option = el("option", name);
+    option.value = id;
+    $("customer").appendChild(option);
+  });
+  Object.entries(presets).forEach(([key, p]) => {
+    const button = el("button", p.title);
+    button.onclick = () => { $("text").value = p.text; $("customer").value = p.customer; run(); };
+    $("presets").appendChild(button);
+  });
+  $("run").onclick = run;
+}
+start();
+</script>
+</body>
+</html>
